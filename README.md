@@ -2,6 +2,17 @@
 
 A Chrome extension that lets you download private/shared videos directly from Google Drive by detecting the video stream used by the Drive player.
 
+## Credits
+
+**CREDIT** [@md-abdullah-al-maruf](https://github.com/md-abdullah-al-maruf) for the [original Drive Private Video Downloader project](https://github.com/md-abdullah-al-maruf/Google-Drive-Private-Video-Downloader-Extension).
+
+## Improvements in this version
+
+- Download byte ranges of up to 2 MiB in parallel. When the browser cannot read `Content-Range`, the downloader can use `Content-Length` from a full response to plan the ranges.
+- Reuse the first response when a range request returns the entire video, avoiding a second download of the same data.
+- Show whether a download is using parallel ranges or a single stream, with HTTP probe details to help diagnose slow transfers.
+- Use a redesigned popup with a video detection switch, clearer download states, and keyboard-accessible controls for pause, resume, cancel, and retry.
+
 ---
 
 ## Details
