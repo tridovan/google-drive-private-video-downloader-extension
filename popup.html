@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="icon" type="image/png" href="icon.png">
+    <link rel="stylesheet" href="popup.css">
+    <title>Drive Video Downloader</title>
+</head>
+<body>
+    <header class="header">
+        <div class="brand">
+            <span class="brand-mark" aria-hidden="true"><span class="icon icon-download"></span></span>
+            <h1>Drive Video Downloader</h1>
+        </div>
+        <div class="capture-panel">
+            <div class="capture-copy">
+                <span class="capture-label" id="captureLabel">Video detection</span>
+                <div class="capture-state"><span class="status-dot" aria-hidden="true"></span><span id="captureState">Checking status…</span></div>
+            </div>
+            <button class="reload-btn hidden" id="reloadBtn" type="button">
+                <span class="icon icon-reload" aria-hidden="true">↻</span> Reload tab
+            </button>
+            <button class="capture-switch" id="captureSwitch" type="button" role="switch" aria-checked="false" aria-labelledby="captureLabel" disabled></button>
+        </div>
+    </header>
+
+    <main class="library" aria-labelledby="videoHeading">
+        <div class="library-heading">
+            <h2 id="videoHeading">Videos</h2>
+            <button class="history-btn" id="clearHistoryBtn" type="button" title="Clear history and keep active downloads" disabled>Clear history</button>
+        </div>
+        <p class="status-message hidden" id="statusMessage" role="status"></p>
+        <div class="library-scroll">
+            <div class="empty-state hidden" id="emptyState">
+                <span class="empty-icon" aria-hidden="true"><span class="icon icon-play"></span></span>
+                <h3 id="emptyTitle"></h3>
+                <p id="emptyHint"></p>
+            </div>
+            <div class="video-list" id="downloadContainer"></div>
+        </div>
+    </main>
+
+    <footer class="download-alert hidden" id="downloadAlert">
+        <span class="alert-dot" aria-hidden="true"></span>
+        <span>Keep the source Drive tab open while downloading.</span>
+    </footer>
+
+    <script src="popup.js"></script>
+</body>
+</html>
