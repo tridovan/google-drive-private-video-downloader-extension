@@ -12,6 +12,7 @@ A Chrome extension that lets you download private/shared videos directly from Go
 - Reuse the first response when a range request returns the entire video, avoiding a second download of the same data.
 - Show whether a download is using parallel ranges or a single stream, with HTTP probe details to help diagnose slow transfers.
 - Use a redesigned popup with a video detection switch, clearer download states, and keyboard-accessible controls for pause, resume, cancel, and retry.
+- Select a download resolution in the popup when Drive offers multiple qualities for the video.
 
 ---
 
@@ -46,7 +47,7 @@ Drive Private Video Downloader detects video streams from Google Drive videos an
 1. Open a Google Drive video.
 2. Click the extension icon.
 3. Turn **ON** to detect the video.
-4. Select the detected video and click **⬇ Download**.
+4. Choose a resolution if the video has a quality menu, then click **Download**.
 5. Use **⏸ Pause**, **▶ Resume**, or **✕ Cancel** when needed.
 6. The download progress is shown in the popup.
 7. After the download finishes, the video is saved to your Downloads folder.

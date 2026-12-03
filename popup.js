@@ -118,13 +118,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const title = element('h3', 'video-title');
         const quality = element('span', 'quality-badge');
+        const qualitySelect = element('select', 'quality-select hidden');
         const meta = element('div', 'video-meta');
-        meta.append(quality, element('span', '', 'MP4'));
+        meta.append(quality, qualitySelect, element('span', '', 'MP4'));
         const info = element('div', 'video-info');
         info.append(title, meta);
 
-        const download = actionButton('download-btn', 'download', () =>
-            sendAction({ type: 'startDownload', requestId }));
+        const download = actionButton('download-btn', 'download', () => {
+            const message = { type: 'startDownload', requestId };
+            if (!qualitySelect.classList.contains('hidden')) message.quality = qualitySelect.value;
+            sendAction(message);
+        });
         const downloadLabel = element('span', '');
         download.append(downloadLabel);
 
@@ -156,8 +160,26 @@ document.addEventListener('DOMContentLoaded', () => {
         const details = element('div', 'progress-wrap');
         details.append(text, bar, note, transfer);
         card.append(row, details);
-        return { card, title, quality, download, downloadLabel, pause, pauseIcon, cancel,
+        return { card, title, quality, qualitySelect, download, downloadLabel, pause, pauseIcon, cancel,
             progressState, progressBytes, bar, fill, note, transfer, details };
+    }
+
+    function renderQuality(item, request, downloadProgress, active) {
+        const choices = Array.isArray(request.renditions) ? request.renditions.map(rendition => rendition.quality) : [];
+        const select = item.qualitySelect;
+        const showSelect = !active && choices.length > 1;
+        const quality = downloadProgress?.quality || request.quality || '';
+        item.quality.textContent = quality;
+        item.quality.classList.toggle('hidden', showSelect || !quality);
+        select.classList.toggle('hidden', !showSelect);
+        select.setAttribute('aria-label', 'Download quality for ' + request.videoTitle);
+
+        if (choices.length === select.options.length &&
+            choices.every((choice, index) => choice === select.options[index].value)) return;
+
+        const previous = select.options.length ? select.value : (downloadProgress?.quality ?? request.quality);
+        select.replaceChildren(...choices.map(choice => new Option(choice === 'AUDIO' ? 'Audio' : choice || 'Default', choice)));
+        select.value = choices.includes(previous) ? previous : request.quality || '';
     }
 
     function formatTransfer(transfer) {
@@ -188,8 +210,7 @@ document.addEventListener('DOMContentLoaded', () => {
         item.card.dataset.state = state;
         if (item.title.textContent !== title) item.title.textContent = title;
         item.title.title = title;
-        item.quality.textContent = request.quality || '';
-        item.quality.classList.toggle('hidden', !request.quality);
+        renderQuality(item, request, downloadProgress, active);
 
         item.download.classList.toggle('hidden', active);
         item.download.disabled = !active && limitReached;
@@ -216,7 +237,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const total = downloadProgress.total ? formatBytes(downloadProgress.total) : '';
         const activeBytes = total ? received + ' / ' + total : received;
         const showPercent = active && state !== 'starting' && Boolean(total);
-        item.progressState.textContent = (statusLabels[state] || 'Download') + (showPercent ? ' · ' + percent + '%' : '');
+        const savedQuality = saved && downloadProgress.quality && !item.qualitySelect.classList.contains('hidden');
+        const statusDetail = showPercent ? ' · ' + percent + '%' : savedQuality ? ' · ' + downloadProgress.quality : '';
+        item.progressState.textContent = (statusLabels[state] || 'Download') + statusDetail;
         item.progressBytes.textContent = state === 'starting' ? '' : active ? activeBytes :
             (saved || downloadProgress.completed ? received : '');
         item.bar.classList.toggle('hidden', !active);

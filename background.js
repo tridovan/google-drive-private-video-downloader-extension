@@ -35,6 +35,11 @@ function loadPersistedState(callback) {
     chrome.storage.local.get([STORAGE_KEY_REQUESTS, STORAGE_KEY_PROGRESS], (result) => {
         if (result[STORAGE_KEY_REQUESTS]) {
             capturedRequests = result[STORAGE_KEY_REQUESTS];
+            for (const req of Object.values(capturedRequests)) {
+                if (!req?.responseBody || Array.isArray(req.renditions)) continue;
+                const video = parseVideoResponse(req.responseBody);
+                if (video?.lastItagUrl === req.lastItagUrl) req.renditions = video.renditions;
+            }
         }
         if (result[STORAGE_KEY_PROGRESS]) {
             const now = Date.now();
@@ -148,6 +153,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             return;
         }
 
+        const preferredQuality = message.quality;
+        const defaultRendition = { url: req.lastItagUrl, quality: req.quality || '' };
+        const rendition = preferredQuality === undefined || preferredQuality === defaultRendition.quality
+            ? defaultRendition
+            : req.renditions?.find?.(option => option.quality === preferredQuality);
+        if (!rendition) {
+            sendResponse({ success: false, error: 'This quality is no longer available. Reload the Drive tab to detect available qualities.' });
+            return;
+        }
+
         const existing = downloadProgress[requestId];
         if (existing && (existing.status === 'starting' || existing.status === 'downloading' || existing.status === 'paused')) {
             sendResponse({ success: false, error: 'Download already in progress.' });
@@ -171,7 +186,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
             percent: 0,
             error: null,
             title: req.videoTitle,
-            quality: req.quality || '',
+            quality: rendition.quality,
             lastUpdated: Date.now()
         };
         persistState();
@@ -179,7 +194,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         chrome.scripting.executeScript({
             target: { tabId: req.tabId },
             func: chunkedDownloadFn,
-            args: [req.lastItagUrl, req.videoTitle, requestId]
+            args: [rendition.url, req.videoTitle, requestId]
         }).catch(err => {
             const p = downloadProgress[requestId] || {};
             p.status = 'error';
@@ -394,6 +409,49 @@ function findDuplicateByTitle(videoTitle, excludeRequestId) {
     return null;
 }
 
+function parseVideoResponse(body) {
+    let data;
+    try {
+        data = JSON.parse(body);
+    } catch (e) {
+        return null;
+    }
+
+    const videoTitle = data?.mediaMetadata?.title;
+    const transcodes = data?.mediaStreamingData?.formatStreamingData?.progressiveTranscodes;
+    if (!videoTitle || !Array.isArray(transcodes)) return null;
+
+    const renditions = new Map();
+    let last;
+    for (const transcode of transcodes) {
+        if (typeof transcode?.url !== 'string' || !transcode.url) continue;
+        const meta = transcode.transcodeMetadata || {};
+        const mimeType = typeof meta.mimeType === 'string' ? meta.mimeType.toLowerCase().split(';')[0].trim() : '';
+        const resolution = Number(meta.height || meta.width);
+        let quality = '';
+        if (mimeType.startsWith('audio/')) {
+            quality = 'AUDIO';
+        } else if (Number.isSafeInteger(resolution) && resolution > 0) {
+            quality = resolution + 'p';
+            if (!mimeType || mimeType === 'video/mp4' || mimeType === 'application/mp4') {
+                renditions.set(quality, { quality, url: transcode.url });
+            }
+        }
+        last = { url: transcode.url, quality, bitrate: meta.maxContainerBitrate || null };
+    }
+    if (!last) return null;
+
+    renditions.set(last.quality, { quality: last.quality, url: last.url });
+    return {
+        videoTitle,
+        lastItagUrl: last.url,
+        quality: last.quality,
+        bitrate: last.bitrate,
+        renditions: Array.from(renditions.values()).sort((a, b) =>
+            (parseInt(b.quality, 10) || 0) - (parseInt(a.quality, 10) || 0))
+    };
+}
+
 chrome.debugger.onEvent.addListener((debuggeeId, method, params) => {
     const tabId = debuggeeId.tabId;
     if (!extensionEnabled && !pendingTabs.has(tabId)) return;
@@ -419,53 +477,17 @@ chrome.debugger.onEvent.addListener((debuggeeId, method, params) => {
                 "Network.getResponseBody",
                 { requestId: requestId },
                 (result) => {
-                    if (chrome.runtime.lastError || !result || !result.body) return;
-                    capturedRequests[requestId].responseBody = result.body;
-                    capturedRequests[requestId].base64Encoded = result.base64Encoded;
+                    const request = capturedRequests[requestId];
+                    if (chrome.runtime.lastError || !result?.body || request?.tabId !== tabId) return;
+                    request.responseBody = result.body;
+                    request.base64Encoded = result.base64Encoded;
+                    const video = parseVideoResponse(result.body);
 
-                    let newTitle = null;
-                    let newUrl = null;
-                    let newQuality = null;
-                    let newBitrate = null;
-
-                    try {
-                        const data = JSON.parse(result.body);
-                        const fsd = data.mediaStreamingData && data.mediaStreamingData.formatStreamingData;
-                        if (fsd && fsd.progressiveTranscodes && fsd.progressiveTranscodes.length > 0) {
-                            const transcodes = fsd.progressiveTranscodes;
-                            const last = transcodes[transcodes.length - 1];
-                            newUrl = last.url;
-
-                            const meta = last.transcodeMetadata || {};
-                            const mimeType = meta.mimeType || '';
-                            if (mimeType.startsWith('audio/')) {
-                                newQuality = 'AUDIO';
-                            } else if (meta.height) {
-                                newQuality = meta.height + 'p';
-                            } else if (meta.width) {
-                                newQuality = meta.width + 'p';
-                            } else {
-                                newQuality = '';
-                            }
-                            if (meta.maxContainerBitrate) {
-                                newBitrate = meta.maxContainerBitrate;
-                            }
-                        }
-                        if (data.mediaMetadata && data.mediaMetadata.title) {
-                            newTitle = data.mediaMetadata.title;
-                        }
-                    } catch (e) {}
-
-                    if (newTitle && newUrl) {
+                    if (video) {
+                        const { videoTitle: newTitle, lastItagUrl: newUrl } = video;
                         const dupId = findDuplicateRequest(newTitle, newUrl, requestId);
                         if (dupId) {
-                            const oldReq = capturedRequests[dupId];
-                            if (oldReq) {
-                                oldReq.lastItagUrl = newUrl;
-                                if (newQuality !== null) oldReq.quality = newQuality;
-                                if (newBitrate) oldReq.bitrate = newBitrate;
-                                oldReq.videoTitle = newTitle;
-                            }
+                            Object.assign(capturedRequests[dupId], video);
                             delete capturedRequests[requestId];
                             if (downloadProgress[requestId]) {
                                 if (!downloadProgress[dupId]) {
@@ -501,13 +523,7 @@ chrome.debugger.onEvent.addListener((debuggeeId, method, params) => {
                             );
 
                             if (keepDupProgress) {
-                                const oldReq = capturedRequests[dupTitleId];
-                                if (oldReq) {
-                                    oldReq.lastItagUrl = newUrl;
-                                    if (newQuality !== null) oldReq.quality = newQuality;
-                                    if (newBitrate) oldReq.bitrate = newBitrate;
-                                    oldReq.videoTitle = newTitle;
-                                }
+                                Object.assign(capturedRequests[dupTitleId], video);
                                 delete capturedRequests[requestId];
                                 persistState();
                                 return;
@@ -522,12 +538,8 @@ chrome.debugger.onEvent.addListener((debuggeeId, method, params) => {
                                 delete downloadProgress[dupTitleId];
                             }
                         }
+                        Object.assign(request, video);
                     }
-
-                    if (newUrl) capturedRequests[requestId].lastItagUrl = newUrl;
-                    if (newQuality !== null) capturedRequests[requestId].quality = newQuality;
-                    if (newBitrate) capturedRequests[requestId].bitrate = newBitrate;
-                    if (newTitle) capturedRequests[requestId].videoTitle = newTitle;
 
                     persistState();
                 }

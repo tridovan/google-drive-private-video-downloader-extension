@@ -41,7 +41,7 @@ button {
 }
 
 button:disabled { cursor: default; }
-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 .header {
     flex: none;
@@ -254,13 +254,22 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
     font-size: 11px;
 }
 
-.quality-badge {
+.quality-badge, .quality-select {
     padding: 0 5px;
     border: 1px solid #e9e2fa;
     border-radius: 5px;
     background: #f6f2fe;
     color: #564291;
     font-weight: 650;
+}
+
+.quality-select {
+    min-height: 24px;
+    max-width: 100%;
+    padding-inline: 4px;
+    font: inherit;
+    font-weight: 650;
+    cursor: pointer;
 }
 
 .video-actions { display: flex; align-items: center; gap: 5px; }
